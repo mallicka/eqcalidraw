@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
 import { boardStore } from "../store/boardStore";
 import {
   collabStore,
@@ -9,18 +9,25 @@ import {
   toggleCamera,
   toggleMicrophone,
 } from "../store/collabStore";
+import {
+  recordingStore,
+  toggleSessionRecording,
+} from "../store/recordingStore";
+import { formatDuration } from "../utils/opfsStorage";
 
 interface VideoTileProps {
+  peerId: string;
   name: string;
   color: string;
   stream: MediaStream | null;
   cameraOn: boolean;
   micMuted: boolean;
   isLocal?: boolean;
+  isHost?: boolean;
 }
 
 function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const parts = name.trim().split(/s+/).filter(Boolean);
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
@@ -28,28 +35,71 @@ function getInitials(name: string): string {
 
 function VideoTile(props: VideoTileProps) {
   let videoEl: HTMLVideoElement | undefined;
+  const [trackVersion, setTrackVersion] = createSignal(0);
 
+  // Guard srcObject assignment strictly so metadata/cursor updates NEVER reset the video decoder
   createEffect(() => {
     const stream = props.stream;
-    if (videoEl) {
+    if (!videoEl) return;
+    if (videoEl.srcObject !== stream) {
       videoEl.srcObject = stream;
+      if (stream) {
+        videoEl.play().catch(() => {});
+      }
     }
   });
 
+  // Reactively listen for track changes on the MediaStream without touching srcObject
+  createEffect(() => {
+    const stream = props.stream;
+    if (!stream) return;
+    const bump = () => setTrackVersion((v) => v + 1);
+    stream.addEventListener("addtrack", bump);
+    stream.addEventListener("removetrack", bump);
+    const tracks = stream.getVideoTracks();
+    for (const t of tracks) {
+      t.addEventListener("ended", bump);
+      t.addEventListener("mute", bump);
+      t.addEventListener("unmute", bump);
+    }
+    onCleanup(() => {
+      stream.removeEventListener("addtrack", bump);
+      stream.removeEventListener("removetrack", bump);
+      for (const t of tracks) {
+        t.removeEventListener("ended", bump);
+        t.removeEventListener("mute", bump);
+        t.removeEventListener("unmute", bump);
+      }
+    });
+  });
+
   const hasLiveVideo = () => {
+    trackVersion();
     const s = props.stream;
     if (!s || !props.cameraOn) return false;
     return s.getVideoTracks().some((t) => t.readyState === "live" && t.enabled);
   };
 
   return (
-    <div class="relative rounded-xl overflow-hidden bg-gray-950 border border-gray-800 aspect-video flex items-center justify-center group shadow-inner">
+    <div
+      data-testid={props.isLocal ? "local-video-tile" : `remote-video-tile-${props.peerId}`}
+      style={{ contain: "layout paint" }}
+      class="relative rounded-xl overflow-hidden bg-gray-950 border border-gray-800 aspect-video flex items-center justify-center group shadow-inner"
+    >
       <video
         ref={videoEl}
         autoplay
         playsinline
         muted={Boolean(props.isLocal)}
-        class={`w-full h-full object-cover ${props.isLocal ? "-scale-x-100" : ""} ${
+        data-eq-stream-tile="true"
+        data-peer-id={props.peerId}
+        data-peer-name={props.name}
+        data-is-local={props.isLocal ? "true" : "false"}
+        style={{
+          transform: props.isLocal ? "scaleX(-1) translateZ(0)" : "translateZ(0)",
+          "will-change": "transform",
+        }}
+        class={`w-full h-full object-cover ${
           hasLiveVideo() ? "opacity-100" : "opacity-0 absolute inset-0 pointer-events-none"
         }`}
       />
@@ -66,7 +116,7 @@ function VideoTile(props: VideoTileProps) {
         </div>
       </Show>
 
-      {/* Bottom overlay name + mic/cam badges */}
+      {/* Bottom overlay name + host + mic badges */}
       <div class="absolute inset-x-0 bottom-0 px-2.5 py-1.5 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 min-w-0">
           <span
@@ -77,6 +127,11 @@ function VideoTile(props: VideoTileProps) {
             {props.name}
             {props.isLocal ? " (You)" : ""}
           </span>
+          <Show when={props.isHost}>
+            <span class="px-1.5 py-0.2 rounded bg-indigo-500/80 text-[9px] font-semibold uppercase tracking-wide text-white shrink-0">
+              Host
+            </span>
+          </Show>
         </div>
 
         <div class="flex items-center gap-1 shrink-0">
@@ -106,10 +161,26 @@ function VideoTile(props: VideoTileProps) {
   );
 }
 
+// Fine-grained remote tile wrapper keyed strictly by stable peerId string
+function RemoteVideoTile(props: { peerId: string }) {
+  const meta = () => collabStore.peerMetaById[props.peerId];
+  return (
+    <VideoTile
+      peerId={props.peerId}
+      name={meta()?.name ?? `Peer ${props.peerId.slice(0, 4)}`}
+      color={meta()?.color ?? "#38bdf8"}
+      stream={collabStore.getRemoteStream(props.peerId)}
+      cameraOn={Boolean(meta()?.cameraOn)}
+      micMuted={meta()?.micMuted ?? true}
+      isHost={collabStore.hostPeerId() === props.peerId}
+    />
+  );
+}
+
 export function StreamsSidebar() {
   const [joinInput, setJoinInput] = createSignal("");
   const isDark = () => boardStore.theme() === "dark";
-  const peerList = () => Object.values(collabStore.peers());
+  const peerIds = () => collabStore.peerIds();
 
   return (
     <Show when={collabStore.sidebarOpen()}>
@@ -139,7 +210,7 @@ export function StreamsSidebar() {
             />
             <div>
               <h2 class="text-xs font-semibold tracking-wide uppercase">
-                Live Streams ({peerList().length + 1})
+                Live Streams ({peerIds().length + 1})
               </h2>
               <p class="text-[11px] text-gray-400 font-mono">
                 {collabStore.roomId() ? `Room: ${collabStore.roomId()}` : "Not in a room yet"}
@@ -251,28 +322,22 @@ export function StreamsSidebar() {
         <div class="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
           {/* Local tile */}
           <VideoTile
+            peerId={collabStore.localPeerId}
             name={collabStore.displayName()}
             color={collabStore.myColor}
             stream={collabStore.localStream()}
             cameraOn={collabStore.cameraOn()}
             micMuted={collabStore.micMuted()}
             isLocal
+            isHost={Boolean(collabStore.roomId()) && collabStore.isSessionHost()}
           />
 
-          {/* Remote peers */}
-          <For each={peerList()}>
-            {(peer) => (
-              <VideoTile
-                name={peer.meta.name}
-                color={peer.meta.color}
-                stream={peer.stream}
-                cameraOn={peer.meta.cameraOn}
-                micMuted={peer.meta.micMuted}
-              />
-            )}
+          {/* Remote peers keyed strictly by stable peerId string */}
+          <For each={peerIds()}>
+            {(peerId) => <RemoteVideoTile peerId={peerId} />}
           </For>
 
-          <Show when={collabStore.roomId() && peerList().length === 0}>
+          <Show when={collabStore.roomId() && peerIds().length === 0}>
             <div
               class={`rounded-xl border border-dashed p-4 text-center text-xs ${
                 isDark() ? "border-gray-800 text-gray-500" : "border-slate-300 text-slate-500"
@@ -283,41 +348,87 @@ export function StreamsSidebar() {
           </Show>
         </div>
 
-        {/* Bottom Zoom-style Media Dock */}
+        {/* Bottom Zoom-style Media & Recording Dock */}
         <div
-          class={`p-3 border-t flex items-center justify-center gap-2.5 ${
+          class={`p-3 border-t flex flex-col gap-2 ${
             isDark() ? "border-gray-800 bg-gray-950/70" : "border-slate-200 bg-slate-50"
           }`}
         >
-          <button
-            onClick={() => toggleMicrophone()}
-            data-testid="toggle-mic-btn"
-            class={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-colors ${
-              collabStore.micMuted()
-                ? "bg-red-600/20 border-red-500/50 text-red-300 hover:bg-red-600 hover:text-white"
-                : "bg-emerald-600/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-600 hover:text-white"
-            }`}
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-            </svg>
-            <span>{collabStore.micMuted() ? "Unmute" : "Mute"}</span>
-          </button>
+          <div class="flex items-center gap-2">
+            <button
+              onClick={() => toggleSessionRecording()}
+              disabled={recordingStore.isFinalizing()}
+              data-testid="sidebar-record-btn"
+              class={`flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-colors disabled:opacity-50 ${
+                recordingStore.isRecording()
+                  ? "bg-red-600 border-red-500 text-white hover:bg-red-500 shadow-sm shadow-red-600/30"
+                  : isDark()
+                    ? "bg-gray-800 border-gray-700 text-gray-200 hover:bg-red-600/20 hover:border-red-500/50 hover:text-red-300"
+                    : "bg-white border-slate-300 text-slate-700 hover:bg-red-50 hover:border-red-400 hover:text-red-600"
+              }`}
+            >
+              <span
+                class={`w-2 h-2 rounded-full ${
+                  recordingStore.isRecording() ? "bg-white animate-pulse" : "bg-red-500"
+                }`}
+              />
+              <span>
+                {recordingStore.isRecording()
+                  ? `Stop ${formatDuration(recordingStore.elapsedMs())}`
+                  : recordingStore.isFinalizing()
+                    ? "Saving..."
+                    : "Record Session"}
+              </span>
+            </button>
 
-          <button
-            onClick={() => toggleCamera()}
-            data-testid="toggle-cam-btn"
-            class={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-colors ${
-              collabStore.cameraOn()
-                ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-600 hover:text-white"
-                : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-500"
-            }`}
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-            </svg>
-            <span>{collabStore.cameraOn() ? "Cam Off" : "Cam On"}</span>
-          </button>
+            <button
+              onClick={() => recordingStore.setRecordingsModalOpen(true)}
+              data-testid="sidebar-recordings-btn"
+              title="Saved OPFS Recordings"
+              class={`py-1.5 px-2.5 rounded-xl text-xs font-medium border flex items-center gap-1 transition-colors ${
+                isDark()
+                  ? "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700"
+                  : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+              </svg>
+              <span>{recordingStore.recordings().length}</span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-center gap-2.5">
+            <button
+              onClick={() => toggleMicrophone()}
+              data-testid="toggle-mic-btn"
+              class={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-colors ${
+                collabStore.micMuted()
+                  ? "bg-red-600/20 border-red-500/50 text-red-300 hover:bg-red-600 hover:text-white"
+                  : "bg-emerald-600/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-600 hover:text-white"
+              }`}
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+              </svg>
+              <span>{collabStore.micMuted() ? "Unmute" : "Mute"}</span>
+            </button>
+
+            <button
+              onClick={() => toggleCamera()}
+              data-testid="toggle-cam-btn"
+              class={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-colors ${
+                collabStore.cameraOn()
+                  ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-600 hover:text-white"
+                  : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-500"
+              }`}
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span>{collabStore.cameraOn() ? "Cam Off" : "Cam On"}</span>
+            </button>
+          </div>
         </div>
       </aside>
     </Show>
