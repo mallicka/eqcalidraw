@@ -1,0 +1,29 @@
+{
+  "name": "eqcalidraw",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "d3-scale": "^4.0.2",
+    "katex": "^0.16.11",
+    "roughjs": "^4.6.6",
+    "solid-js": "^1.9.5",
+    "trystero": "^0.21.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/d3-scale": "^4.0.8",
+    "@types/katex": "^0.16.7",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vite-plugin-solid": "^2.11.6",
+    "vitest": "^3.1.3"
+  }
+}

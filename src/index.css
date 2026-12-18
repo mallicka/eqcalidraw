@@ -1,0 +1,47 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@theme {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-sketch: "Caveat", cursive;
+  --font-mono: "Fira Code", ui-monospace, monospace;
+}
+
+.bg-dots-dark {
+  background-color: #09090f;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.bg-dots-light {
+  background-color: #f8fafc;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.14) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.katex-display {
+  margin: 0 !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.math-card {
+  user-select: none;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.math-card.selected {
+  outline: 2px dashed #818cf8;
+  outline-offset: 4px;
+}
+
+#laserCanvas {
+  pointer-events: none;
+}
