@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Eqcalidraw — Excalidraw for Math with Live WebRTC Collaboration</title>
+    <meta
+      name="description"
+      content="Sketch hand-drawn Rough.js diagrams, live KaTeX equations, and interactive D3 function plots — then share a ?room= link for serverless WebRTC collaboration and Zoom-style camera streams."
+    />
+    <link rel="canonical" href="https://mallicka.github.io/eqcalidraw/" />
+    <link rel="icon" type="image/svg+xml" href="./media/icon.svg" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mallicka.github.io/eqcalidraw/" />
+    <meta property="og:title" content="Eqcalidraw — Excalidraw for Math with Live WebRTC Collaboration" />
+    <meta
+      property="og:description"
+      content="SolidJS + Vite math whiteboard with Rough.js, KaTeX, D3 plots, serverless WebRTC board sync, and a Zoom-style Live Streams sidebar."
+    />
+    <meta property="og:image" content="https://mallicka.github.io/eqcalidraw/media/poster.jpg" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Eqcalidraw — Excalidraw for Math with Live WebRTC Collaboration" />
+    <meta
+      name="twitter:description"
+      content="Sketch Rough.js shapes, KaTeX equations & D3 plots with one-click WebRTC rooms and live camera streams."
+    />
+    <meta name="twitter:image" content="https://mallicka.github.io/eqcalidraw/media/poster.jpg" />
+
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="./">
+          <img src="./media/icon.svg" alt="" width="34" height="34" />
+          <span>Eqcali<span class="brand-accent">draw</span></span>
+        </a>
+        <nav aria-label="Primary navigation" class="nav-links">
+          <a href="#demo">Launch Video</a>
+          <a href="#features">Features</a>
+          <a href="#stack">Tech Stack</a>
+          <a href="https://github.com/mallicka/eqcalidraw" rel="noopener">GitHub</a>
+          <a class="nav-cta" href="https://eqcalidraw.vercel.app" rel="noopener">Launch App</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container hero-inner">
+          <p class="eyebrow">SolidJS + Vite + TypeScript · Open Source</p>
+          <h1>Excalidraw for Math — Now with Live WebRTC Collaboration.</h1>
+          <p class="lead">
+            Sketch hand-drawn Rough.js diagrams, render crisp KaTeX LaTeX cards, and graph interactive
+            D3 function plots. Click <strong>Share</strong> to open a serverless
+            <code>?room=</code> link with live board sync, peer cursors, and a Zoom-style camera
+            &amp; audio sidebar.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://eqcalidraw.vercel.app" rel="noopener">
+              Launch Eqcalidraw
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/mallicka/eqcalidraw" rel="noopener">
+              View on GitHub
+            </a>
+          </div>
+
+          <div id="demo" class="video-shell">
+            <video
+              controls
+              playsinline
+              preload="metadata"
+              poster="media/poster.jpg"
+              width="1920"
+              height="1080"
+            >
+              <source src="media/launch.mp4" type="video/mp4" />
+              <track
+                kind="captions"
+                src="media/captions.vtt"
+                srclang="en"
+                label="English"
+                default
+              />
+              Your browser does not support HTML5 video.
+              <a href="media/launch.mp4">Download the launch video</a>.
+            </video>
+            <p class="video-caption">
+              25-second launch film — real Eqcalidraw UI showing Dark &amp; Light themes, KaTeX math,
+              D3 plots, and live WebRTC rooms.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section id="features" class="section container">
+        <div class="section-head">
+          <p class="eyebrow">Built for math, proofs &amp; live teaching</p>
+          <h2>Everything you need on one fast, infinite canvas</h2>
+          <p>
+            Rebuilt from the ground up in modular SolidJS + Vite with zero backend servers required
+            for real-time collaboration.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="feature-media">
+              <img
+                src="./media/screen-board.png"
+                alt="Eqcalidraw dark canvas showing Rough.js hatched shapes, KaTeX Fourier integral and Euler's identity cards, and a D3 function plot"
+                width="1440"
+                height="900"
+                loading="lazy"
+              />
+            </div>
+            <div class="feature-body">
+              <span class="pill pill-indigo">Math &amp; D3 Plots</span>
+              <h3>Rough.js shapes, KaTeX LaTeX &amp; interactive plots</h3>
+              <p>
+                Combine sketchy rectangles, ellipses, arrows, and freehand ink with live KaTeX
+                equation cards and interactive D3 function plots powered by a safe recursive-descent
+                math parser.
+              </p>
+            </div>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-media">
+              <img
+                src="./media/screen-webrtc.png"
+                alt="Eqcalidraw shared room with Copy Link badge and collapsible right-hand Live Streams sidebar showing camera tile, Mute/Unmute, and Cam On/Off"
+                width="1440"
+                height="900"
+                loading="lazy"
+              />
+            </div>
+            <div class="feature-body">
+              <span class="pill pill-emerald">Serverless WebRTC</span>
+              <h3>One-click <code>?room=</code> sync &amp; Live Streams sidebar</h3>
+              <p>
+                Powered by <code>trystero/mqtt</code> so static deployments collaborate peer-to-peer:
+                instant board state sync, live cursors, and a collapsible right-hand Zoom-style
+                sidebar with camera tiles, <strong>Mute/Unmute</strong>, and <strong>Cam On/Off</strong>.
+              </p>
+            </div>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-media">
+              <img
+                src="./media/screen-light.png"
+                alt="Eqcalidraw light theme canvas displaying clean dot-grid background, stroke palette, KaTeX equations, and D3 plot"
+                width="1440"
+                height="900"
+                loading="lazy"
+              />
+            </div>
+            <div class="feature-body">
+              <span class="pill pill-sky">SolidJS + Vite Speed</span>
+              <h3>Dark &amp; Light themes, PNG/JSON export &amp; shortcuts</h3>
+              <p>
+                Toggle crisp Dark and Light themes in a click. Includes Text tool, corner resize
+                handles, Snap to Grid, Fit-to-Content zoom, full PNG &amp; JSON export/import,
+                <code>localStorage</code> persistence, and a <code>?</code> shortcuts modal.
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <div class="mini-grid">
+          <div class="mini-card">
+            <h4>Zero Backend Needed</h4>
+            <p>Static Vite build on Vercel — peer discovery and WebRTC data/media channels run directly in the browser.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Graceful Media Fallback</h4>
+            <p>Join rooms with or without a camera or microphone — avatar tiles and instant Mute/Cam toggles work cleanly either way.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Presentation &amp; Laser Mode</h4>
+            <p>Hide chrome for live walkthroughs, highlight proofs with a smooth laser pointer, and export full boards to PNG.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stack & CTA -->
+      <section id="stack" class="section container">
+        <div class="cta-banner">
+          <div>
+            <p class="eyebrow">Open Source · MIT</p>
+            <h2>Start sketching equations in seconds</h2>
+            <p class="cta-sub">
+              Built with SolidJS, Vite, TypeScript, Tailwind CSS, Rough.js, KaTeX, D3, and Trystero
+              WebRTC.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://eqcalidraw.vercel.app" rel="noopener">
+              Launch Eqcalidraw
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/mallicka/eqcalidraw" rel="noopener">
+              Star on GitHub
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>Eqcalidraw · Open-source math whiteboard with WebRTC collaboration.</p>
+        <div class="footer-links">
+          <a href="https://eqcalidraw.vercel.app" rel="noopener">Live App</a>
+          <a href="https://github.com/mallicka/eqcalidraw" rel="noopener">GitHub Repo</a>
+          <a href="./media/launch.mp4">Launch Video (MP4)</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
