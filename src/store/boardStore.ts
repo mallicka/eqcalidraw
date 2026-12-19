@@ -4,11 +4,14 @@ import type {
   BoardElement,
   Camera,
   FillStyle,
+  FrameElement,
   MathCardTheme,
   PlotStyle,
   ToolType,
 } from "../types";
-import { getElementBounds } from "../utils/geometry";
+import { getElementBounds, getRotatedBoundingBox, type MathSizeLookup } from "../utils/geometry";
+import { recomputeBoundConnectors } from "../utils/anchors";
+import { createFrameAroundElements, getHiddenElementIds, toggleFrameCollapse } from "../utils/frames";
 
 export const PALETTE = [
   "#f87171", "#fb923c", "#facc15", "#4ade80",
@@ -19,7 +22,7 @@ export const PALETTE = [
 const STORAGE_KEY = "eqcalidraw_board_v1";
 
 export function createDemoElements(): BoardElement[] {
-  return [
+  const initial: BoardElement[] = [
     {
       id: "demo_rect",
       type: "rectangle",
@@ -43,16 +46,19 @@ export function createDemoElements(): BoardElement[] {
       height: 70,
       latex: "f(x) = \\int_{-\\infty}^{\\infty} \\hat{f}(\\xi) e^{2\\pi i x \\xi} d\\xi",
       fontSize: 19,
+      scale: 1,
       theme: "dark",
       strokeColor: "#38bdf8",
     },
     {
       id: "demo_arrow",
       type: "arrow",
-      x: 590,
-      y: 185,
-      width: 90,
+      x: 580,
+      y: 187.5,
+      width: 115,
       height: 0,
+      startBinding: { elementId: "demo_rect", anchor: "right" },
+      endBinding: { elementId: "demo_ellipse", anchor: "left" },
       strokeColor: "#facc15",
       fillColor: "transparent",
       fillStyle: "none",
@@ -83,6 +89,7 @@ export function createDemoElements(): BoardElement[] {
       height: 60,
       latex: "e^{i\\pi} + 1 = 0",
       fontSize: 25,
+      scale: 1,
       theme: "dark",
       strokeColor: "#4ade80",
     },
@@ -106,13 +113,13 @@ export function createDemoElements(): BoardElement[] {
       seed: 404,
     },
   ];
+  return recomputeBoundConnectors(initial);
 }
 
 function loadInitialElements(): BoardElement[] {
   try {
     const params = new URLSearchParams(window.location.search);
     if (params.get("room")) {
-      // Room peers will sync board state on join; start with demo until remote state arrives
       return createDemoElements();
     }
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -164,6 +171,9 @@ const [mathFontSize, setMathFontSize] = createSignal<number>(24);
 const [plotModalOpen, setPlotModalOpen] = createSignal<boolean>(false);
 const [editingPlotId, setEditingPlotId] = createSignal<string | null>(null);
 const [plotStyle, setPlotStyle] = createSignal<PlotStyle>("sketch");
+
+const [frameModalOpen, setFrameModalOpen] = createSignal<boolean>(false);
+const [editingFrameId, setEditingFrameId] = createSignal<string | null>(null);
 
 const [presetsModalOpen, setPresetsModalOpen] = createSignal<boolean>(false);
 const [shortcutsModalOpen, setShortcutsModalOpen] = createSignal<boolean>(false);
@@ -265,8 +275,19 @@ export function selectElement(id: string | null): void {
 
 export function setTool(next: ToolType): void {
   setToolSignal(next);
-  if (next !== "select") {
+  // Keep selection active when switching between Select (V) and Scale (K)
+  if (next !== "select" && next !== "scale") {
     setSelectedIds([]);
+  }
+}
+
+export function toggleScaleTool(): void {
+  if (tool() === "scale") {
+    setToolSignal("select");
+    showToast("Select mode (V)");
+  } else {
+    setToolSignal("scale");
+    showToast("Scale mode (K) — drag corners to scale proportionally");
   }
 }
 
@@ -364,6 +385,67 @@ export function ungroupSelected(): void {
   showToast("Elements ungrouped");
 }
 
+export function wrapSelectedInFrame(mathSizeLookup?: MathSizeLookup): void {
+  const sel = selectedIds();
+  const nonFrameSel = elements().filter((el) => sel.includes(el.id) && el.type !== "frame");
+  if (nonFrameSel.length === 0) {
+    showToast("Select one or more elements to wrap in a Proof Step Frame");
+    return;
+  }
+  const existingFrames = elements().filter((el) => el.type === "frame").length;
+  const title = `Step ${existingFrames + 1}: Proof Derivation`;
+  const res = createFrameAroundElements(
+    nonFrameSel.map((e) => e.id),
+    elements(),
+    newElementId("frm"),
+    mathSizeLookup,
+    title
+  );
+  if (!res) return;
+  snapshotForUndo();
+  setElements(res.elements);
+  setSelectedIds([res.frame.id]);
+  showToast(`Wrapped ${nonFrameSel.length} item(s) in "${title}"`);
+}
+
+export function toggleFrameCollapsedById(frameId: string, mathSizeLookup?: MathSizeLookup): void {
+  const frame = elements().find((e): e is FrameElement => e.id === frameId && e.type === "frame");
+  if (!frame) return;
+  snapshotForUndo();
+  const next = toggleFrameCollapse(frameId, elements(), mathSizeLookup);
+  setElements(next);
+  // Keep frame selected, drop any now-hidden child selections
+  const hidden = getHiddenElementIds(next);
+  setSelectedIds((prev) => {
+    const filtered = prev.filter((id) => !hidden.has(id));
+    return filtered.length > 0 ? filtered : [frameId];
+  });
+  showToast(frame.collapsed ? `Expanded "${frame.title}"` : `Collapsed "${frame.title}"`);
+}
+
+export function openFrameModal(frameId: string): void {
+  setEditingFrameId(frameId);
+  setFrameModalOpen(true);
+}
+
+export function closeFrameModal(): void {
+  setFrameModalOpen(false);
+  setEditingFrameId(null);
+}
+
+export function saveFrameMetadata(frameId: string, title: string, summary: string): void {
+  snapshotForUndo();
+  setElements((prev) =>
+    prev.map((el) =>
+      el.id === frameId && el.type === "frame"
+        ? { ...el, title: title.trim() || "Proof Step", summary: summary.trim(), updatedAt: Date.now() }
+        : el
+    )
+  );
+  closeFrameModal();
+  showToast("Frame updated");
+}
+
 export function bringToFront(): void {
   const sel = selectedIds();
   if (sel.length === 0) return;
@@ -390,7 +472,24 @@ export function deleteSelected(): void {
   const sel = selectedIds();
   if (sel.length === 0) return;
   snapshotForUndo();
-  setElements((prev) => prev.filter((el) => !sel.includes(el.id)));
+  const selSet = new Set(sel);
+  setElements((prev) => {
+    const remaining = prev
+      .filter((el) => !selSet.has(el.id))
+      .map((el) => {
+        let updated = el;
+        if (updated.frameId && selSet.has(updated.frameId)) {
+          const copy = { ...updated };
+          delete copy.frameId;
+          updated = copy;
+        }
+        if (updated.type === "frame" && updated.childIds.some((cid) => selSet.has(cid))) {
+          updated = { ...updated, childIds: updated.childIds.filter((cid) => !selSet.has(cid)) };
+        }
+        return updated;
+      });
+    return recomputeBoundConnectors(remaining);
+  });
   setSelectedIds([]);
   showToast("Selection deleted");
 }
@@ -404,10 +503,19 @@ export function duplicateSelected(offset = 24): void {
   for (const el of elements()) {
     if (!sel.includes(el.id)) continue;
     const clone = structuredClone(el);
-    clone.id = newElementId("el");
+    clone.id = newElementId(el.type === "frame" ? "frm" : "el");
     clone.x += offset;
     clone.y += offset;
     clone.updatedAt = Date.now();
+    delete clone.frameId;
+    if (clone.type === "frame") {
+      clone.childIds = [];
+      clone.collapsed = false;
+    }
+    if (clone.type === "arrow" || clone.type === "line") {
+      delete clone.startBinding;
+      delete clone.endBinding;
+    }
     if (clone.type === "pencil" && clone.points) {
       clone.points = clone.points.map(([px, py]) => [px + offset, py + offset]);
     }
@@ -428,7 +536,8 @@ export function duplicateSelected(offset = 24): void {
 }
 
 export function selectAllElements(): void {
-  setSelectedIds(elements().map((e) => e.id));
+  const hidden = getHiddenElementIds(elements());
+  setSelectedIds(elements().filter((e) => !hidden.has(e.id)).map((e) => e.id));
 }
 
 export function copySelectedLatex(): void {
@@ -464,14 +573,16 @@ export function resetZoom(): void {
 }
 
 export function fitToContent(viewportWidth: number, viewportHeight: number): void {
-  const els = elements();
+  const hidden = getHiddenElementIds(elements());
+  const els = elements().filter((e) => !hidden.has(e.id));
   if (els.length === 0) {
     resetZoom();
     return;
   }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const el of els) {
-    const b = getElementBounds(el);
+    const raw = getElementBounds(el);
+    const b = el.type === "line" || el.type === "arrow" ? raw : getRotatedBoundingBox(raw, el.angle || 0);
     minX = Math.min(minX, b.x);
     minY = Math.min(minY, b.y);
     maxX = Math.max(maxX, b.x + b.width);
@@ -586,6 +697,8 @@ export const boardStore = {
   editingPlotId,
   plotStyle,
   setPlotStyle,
+  frameModalOpen,
+  editingFrameId,
   presetsModalOpen,
   setPresetsModalOpen,
   shortcutsModalOpen,

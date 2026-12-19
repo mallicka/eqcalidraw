@@ -3,11 +3,13 @@ import { boardStore } from "../../store/boardStore";
 
 const SHORTCUTS = [
   { keys: "V", desc: "Select tool" },
+  { keys: "K", desc: "Scale tool (aspect-ratio locked, incl. LaTeX)" },
   { keys: "H / Hold Space", desc: "Pan canvas" },
+  { keys: "Drag Top Knob (+Shift)", desc: "Rotate element (Shift snaps 15°)" },
   { keys: "R / D / O", desc: "Rectangle / Diamond / Ellipse" },
-  { keys: "A / L / P / T", desc: "Arrow / Line / Pen / Text" },
-  { keys: "M / F / E", desc: "Math equation / Plot function / Eraser" },
-  { keys: "Enter / F2 / DblClick", desc: "Edit selected Math or Plot" },
+  { keys: "A / L / P / T", desc: "Magnetic Arrow / Line / Pen / Text" },
+  { keys: "M / F / G / E", desc: "Math / Proof Frame / Plot / Eraser" },
+  { keys: "Enter / F2 / DblClick", desc: "Edit selected Math, Plot, or Frame" },
   { keys: "Ctrl+Z / Ctrl+Shift+Z", desc: "Undo / Redo" },
   { keys: "Ctrl+D / Alt+Drag", desc: "Duplicate / Clone selection" },
   { keys: "Ctrl+G / Ctrl+Shift+G", desc: "Group / Ungroup selection" },

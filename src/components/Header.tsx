@@ -100,6 +100,23 @@ export function Header(props: HeaderProps) {
             </svg>
           </button>
 
+          <button
+            onClick={() => setTool(boardStore.tool() === "scale" ? "select" : "scale")}
+            title="Scale Proportionally (K) — maintains aspect ratio including LaTeX"
+            data-testid="scale-tool-btn"
+            class={`p-1.5 rounded-lg transition-colors ${
+              boardStore.tool() === "scale"
+                ? "bg-emerald-600 text-white shadow-sm shadow-emerald-500/40"
+                : isDark()
+                  ? "text-gray-300 hover:bg-gray-700"
+                  : "text-slate-600 hover:bg-slate-200"
+            }`}
+          >
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4h4M20 16v4h-4M4 4l6 6m10 10l-6-6" />
+            </svg>
+          </button>
+
           <button onClick={() => setTool("pan")} title="Hand / Pan (H or hold Space)" class={toolBtnClass("pan")}>
             <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11" />
@@ -164,12 +181,31 @@ export function Header(props: HeaderProps) {
             }`}
           >
             <span class="font-serif italic text-sm">∑∫</span>
-            <span class="hidden md:inline">Math</span>
+            <span class="hidden 2xl:inline">Math</span>
+          </button>
+
+          <button
+            onClick={() => setTool("frame")}
+            title="Proof Step Frame Container (F)"
+            data-testid="frame-tool-btn"
+            class={`px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+              boardStore.tool() === "frame"
+                ? "bg-indigo-600 text-white shadow-sm shadow-indigo-500/40"
+                : isDark()
+                  ? "text-amber-300 hover:bg-amber-950/60"
+                  : "text-amber-700 hover:bg-amber-100"
+            }`}
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="16" rx="2.5" stroke-width="2" stroke-dasharray="4 2" />
+              <line x1="3" y1="9" x2="21" y2="9" stroke-width="2" />
+            </svg>
+            <span class="hidden 2xl:inline">Frame</span>
           </button>
 
           <button
             onClick={() => openPlotModal(null)}
-            title="Plot Function (F)"
+            title="Plot Function (G)"
             class={`px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
               isDark()
                 ? "text-emerald-300 hover:bg-emerald-950/60"
@@ -179,7 +215,7 @@ export function Header(props: HeaderProps) {
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 17l4-8 4 6 4-10 6 12" />
             </svg>
-            <span class="hidden md:inline">Plot</span>
+            <span class="hidden 2xl:inline">Plot</span>
           </button>
 
           <button onClick={() => setTool("eraser")} title="Eraser (E)" class={toolBtnClass("eraser")}>

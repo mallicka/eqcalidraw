@@ -2,9 +2,24 @@ import rough from "roughjs";
 import type { RoughCanvas } from "roughjs/bin/canvas";
 import type { Options as RoughOptions } from "roughjs/bin/core";
 import { scaleLinear } from "d3-scale";
-import type { AppTheme, BoardElement, Bounds, Camera, PlotElement } from "../types";
+import type { AppTheme, BoardElement, Bounds, Camera, FrameElement, PlotElement, ToolType } from "../types";
 import { compileMathExpression } from "./mathEval";
-import { getElementBounds, getResizeHandlePositions } from "./geometry";
+import {
+  formatAngleDegrees,
+  getElementBounds,
+  getResizeHandlePositions,
+  getRotationHandlePosition,
+  getSelectionBounds,
+  type MathSizeLookup,
+} from "./geometry";
+import { getCardinalAnchorPoints, type SnapCandidate } from "./anchors";
+import {
+  FRAME_HEADER_HEIGHT,
+  getFrameEditButtonRect,
+  getFrameMemberIds,
+  getFrameToggleButtonRect,
+  getHiddenElementIds,
+} from "./frames";
 
 export function renderPlotElement(
   ctx: CanvasRenderingContext2D,
@@ -60,7 +75,6 @@ export function renderPlotElement(
     }
   }
 
-  // Axes
   const axisColor = isDark ? "rgba(148, 163, 184, 0.45)" : "rgba(51, 65, 85, 0.5)";
   ctx.strokeStyle = axisColor;
   ctx.lineWidth = 1.4;
@@ -79,7 +93,6 @@ export function renderPlotElement(
     ctx.stroke();
   }
 
-  // Clip curve to inner plot area
   ctx.save();
   ctx.beginPath();
   ctx.rect(originX, originY, plotInnerW, plotInnerH);
@@ -116,7 +129,6 @@ export function renderPlotElement(
 
     if (el.plotStyle === "sketch") {
       for (const seg of segments) {
-        // Downsample for roughjs curve smoothness
         const step = Math.max(1, Math.floor(seg.length / 45));
         const pts: [number, number][] = [];
         for (let i = 0; i < seg.length; i += step) pts.push(seg[i]);
@@ -147,15 +159,145 @@ export function renderPlotElement(
   }
   ctx.restore();
 
-  // Function label badge
   ctx.fillStyle = isDark ? "rgba(226, 232, 240, 0.85)" : "rgba(15, 23, 42, 0.85)";
   ctx.font = '600 12px "Fira Code", monospace';
   ctx.fillText(`f(x) = ${el.expr}`, originX + 4, originY - 8);
 
-  // Domain range label
   ctx.fillStyle = isDark ? "rgba(148, 163, 184, 0.65)" : "rgba(71, 85, 105, 0.7)";
   ctx.font = '10px "Fira Code", monospace';
   ctx.fillText(`[${xMin}, ${xMax}] × [${yMin}, ${yMax}]`, originX + 4, py + ph - 8);
+
+  ctx.restore();
+}
+
+export function renderFrameElement(
+  ctx: CanvasRenderingContext2D,
+  el: FrameElement,
+  allElements: BoardElement[],
+  theme: AppTheme
+): void {
+  const b = getElementBounds(el);
+  const isDark = theme === "dark";
+  const accent = el.strokeColor || "#818cf8";
+  const memberCount = getFrameMemberIds(el, allElements).length;
+
+  ctx.save();
+
+  // Frame body
+  ctx.fillStyle = el.collapsed
+    ? isDark ? "rgba(30, 27, 56, 0.92)" : "rgba(238, 242, 255, 0.96)"
+    : isDark ? "rgba(17, 20, 34, 0.55)" : "rgba(241, 245, 249, 0.65)";
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = el.collapsed ? 2 : 1.6;
+  if (!el.collapsed) {
+    ctx.setLineDash([7, 5]);
+  }
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.width, b.height, 14);
+  ctx.fill();
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Header bar background
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.width, Math.min(FRAME_HEADER_HEIGHT, b.height), [14, 14, el.collapsed ? 14 : 0, el.collapsed ? 14 : 0]);
+  ctx.fillStyle = isDark ? "rgba(99, 102, 241, 0.16)" : "rgba(99, 102, 241, 0.12)";
+  ctx.fill();
+  ctx.restore();
+
+  if (!el.collapsed) {
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y + FRAME_HEADER_HEIGHT);
+    ctx.lineTo(b.x + b.width, b.y + FRAME_HEADER_HEIGHT);
+    ctx.strokeStyle = isDark ? "rgba(129, 140, 248, 0.28)" : "rgba(99, 102, 241, 0.25)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // Step badge dot
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(b.x + 16, b.y + 19, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Title text
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(b.x + 26, b.y + 4, Math.max(40, b.width - 90), 30);
+  ctx.clip();
+  ctx.fillStyle = isDark ? "#e2e8f0" : "#1e293b";
+  ctx.font = '600 13px Inter, system-ui, sans-serif';
+  ctx.textBaseline = "middle";
+  ctx.fillText(el.title || "Proof Step", b.x + 28, b.y + 19);
+  ctx.restore();
+
+  // Collapsed summary row + item count pill
+  if (el.collapsed) {
+    const countLabel = `${memberCount} ${memberCount === 1 ? "item" : "items"}`;
+    const summaryText = el.summary && el.summary !== countLabel
+      ? `${el.summary} · ${countLabel}`
+      : `Collapsed derivation · ${countLabel}`;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(b.x + 14, b.y + 34, Math.max(40, b.width - 28), 26);
+    ctx.clip();
+    ctx.fillStyle = isDark ? "#a5b4fc" : "#4338ca";
+    ctx.font = '500 11.5px "Fira Code", monospace';
+    ctx.textBaseline = "middle";
+    ctx.fillText(summaryText, b.x + 16, b.y + 48);
+    ctx.restore();
+  } else if (memberCount > 0) {
+    // Subtle item count badge in header when expanded
+    const badge = `${memberCount}`;
+    ctx.font = '600 10px "Fira Code", monospace';
+    const bw = Math.max(20, ctx.measureText(badge).width + 10);
+    const bx = b.x + b.width - 62 - bw;
+    if (bx > b.x + 100) {
+      ctx.fillStyle = isDark ? "rgba(99, 102, 241, 0.25)" : "rgba(99, 102, 241, 0.16)";
+      ctx.beginPath();
+      ctx.roundRect(bx, b.y + 10, bw, 17, 8);
+      ctx.fill();
+      ctx.fillStyle = isDark ? "#c7d2fe" : "#3730a3";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(badge, bx + bw / 2, b.y + 19);
+      ctx.textAlign = "left";
+    }
+  }
+
+  // Edit button (✎)
+  const editRect = getFrameEditButtonRect(el);
+  ctx.fillStyle = isDark ? "rgba(15, 23, 42, 0.65)" : "rgba(255, 255, 255, 0.85)";
+  ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.35)" : "rgba(100, 116, 139, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(editRect.x, editRect.y, editRect.width, editRect.height, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = isDark ? "#cbd5e1" : "#475569";
+  ctx.font = "11px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("✎", editRect.x + editRect.width / 2, editRect.y + editRect.height / 2 + 0.5);
+
+  // Collapse / Expand chevron button (▾ / ▸)
+  const toggleRect = getFrameToggleButtonRect(el);
+  ctx.fillStyle = isDark ? "rgba(99, 102, 241, 0.28)" : "rgba(99, 102, 241, 0.18)";
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(toggleRect.x, toggleRect.y, toggleRect.width, toggleRect.height, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = isDark ? "#e0e7ff" : "#312e81";
+  ctx.font = "bold 12px sans-serif";
+  ctx.fillText(
+    el.collapsed ? "▸" : "▾",
+    toggleRect.x + toggleRect.width / 2,
+    toggleRect.y + toggleRect.height / 2 + 0.5
+  );
+  ctx.textAlign = "left";
 
   ctx.restore();
 }
@@ -196,12 +338,30 @@ export function renderBoardElement(
   ctx: CanvasRenderingContext2D,
   rc: RoughCanvas,
   el: BoardElement,
-  theme: AppTheme
+  theme: AppTheme,
+  allElements: BoardElement[] = []
 ): void {
   if (el.type === "math") return;
 
+  const angle = el.type === "line" || el.type === "arrow" ? 0 : (el.angle || 0);
+  const b = getElementBounds(el);
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+
+  ctx.save();
+  if (angle) {
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.translate(-cx, -cy);
+  }
+
+  if (el.type === "frame") {
+    renderFrameElement(ctx, el, allElements, theme);
+    ctx.restore();
+    return;
+  }
+
   if (el.type === "text") {
-    ctx.save();
     const fontSize = el.fontSize || 26;
     ctx.fillStyle = el.strokeColor || (theme === "dark" ? "#e2e8f0" : "#0f172a");
     ctx.font = `600 ${fontSize}px "Caveat", cursive`;
@@ -233,6 +393,7 @@ export function renderBoardElement(
     const normW = Math.max(120, Math.abs(el.width || 340));
     const normH = Math.max(90, Math.abs(el.height || 240));
     renderPlotElement(ctx, rc, el, normX, normY, normW, normH, roughOpts, theme);
+    ctx.restore();
     return;
   }
 
@@ -245,14 +406,14 @@ export function renderBoardElement(
     if (el.type === "rectangle") {
       rc.rectangle(normX, normY, normW, normH, roughOpts);
     } else if (el.type === "diamond") {
-      const cx = normX + normW / 2;
-      const cy = normY + normH / 2;
+      const dcx = normX + normW / 2;
+      const dcy = normY + normH / 2;
       rc.polygon(
         [
-          [cx, normY],
-          [normX + normW, cy],
-          [cx, normY + normH],
-          [normX, cy],
+          [dcx, normY],
+          [normX + normW, dcy],
+          [dcx, normY + normH],
+          [normX, dcy],
         ],
         roughOpts
       );
@@ -262,22 +423,22 @@ export function renderBoardElement(
       rc.line(el.x, el.y, el.x + el.width, el.y + el.height, roughOpts);
     } else if (el.type === "arrow") {
       rc.line(el.x, el.y, el.x + el.width, el.y + el.height, roughOpts);
-      const angle = Math.atan2(el.height, el.width);
+      const arrowAngle = Math.atan2(el.height, el.width);
       const headlen = 16;
       const endX = el.x + el.width;
       const endY = el.y + el.height;
       rc.line(
         endX,
         endY,
-        endX - headlen * Math.cos(angle - Math.PI / 6),
-        endY - headlen * Math.sin(angle - Math.PI / 6),
+        endX - headlen * Math.cos(arrowAngle - Math.PI / 6),
+        endY - headlen * Math.sin(arrowAngle - Math.PI / 6),
         roughOpts
       );
       rc.line(
         endX,
         endY,
-        endX - headlen * Math.cos(angle + Math.PI / 6),
-        endY - headlen * Math.sin(angle + Math.PI / 6),
+        endX - headlen * Math.cos(arrowAngle + Math.PI / 6),
+        endY - headlen * Math.sin(arrowAngle + Math.PI / 6),
         roughOpts
       );
     } else if (el.type === "pencil" && el.points && el.points.length > 0) {
@@ -292,6 +453,8 @@ export function renderBoardElement(
   } catch {
     renderFallbackShape(ctx, el);
   }
+
+  ctx.restore();
 }
 
 export function renderWorkspaceCanvas(params: {
@@ -302,9 +465,24 @@ export function renderWorkspaceCanvas(params: {
   marqueeBox: Bounds | null;
   camera: Camera;
   theme: AppTheme;
-  mathSizeLookup?: (id: string) => { width: number; height: number } | null;
+  tool?: ToolType;
+  activeSnap?: SnapCandidate | null;
+  rotatingAngle?: { angle: number; x: number; y: number } | null;
+  mathSizeLookup?: MathSizeLookup;
 }): void {
-  const { canvas, elements, draftElement, selectedIds, marqueeBox, camera, theme, mathSizeLookup } = params;
+  const {
+    canvas,
+    elements,
+    draftElement,
+    selectedIds,
+    marqueeBox,
+    camera,
+    theme,
+    tool = "select",
+    activeSnap = null,
+    rotatingAngle = null,
+    mathSizeLookup,
+  } = params;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const rc = rough.canvas(canvas);
@@ -320,67 +498,218 @@ export function renderWorkspaceCanvas(params: {
   ctx.translate(camera.x, camera.y);
   ctx.scale(camera.zoom, camera.zoom);
 
+  const hiddenIds = getHiddenElementIds(elements);
   const items = draftElement ? [...elements, draftElement] : elements;
+
+  // Render frames first (background layer), then all other visible elements
   for (const el of items) {
-    renderBoardElement(ctx, rc, el, theme);
+    if (hiddenIds.has(el.id)) continue;
+    if (el.type === "frame") {
+      renderBoardElement(ctx, rc, el, theme, elements);
+    }
+  }
+  for (const el of items) {
+    if (hiddenIds.has(el.id)) continue;
+    if (el.type !== "frame") {
+      renderBoardElement(ctx, rc, el, theme, elements);
+    }
   }
 
-  // Selection outlines & resize handles
-  if (selectedIds.length > 0) {
-    for (const id of selectedIds) {
-      const item = elements.find((e) => e.id === id);
-      if (item && item.type !== "math") {
-        const b = getElementBounds(item, mathSizeLookup);
+  // Magnetic snap anchor dots when drawing or dragging a connector
+  if (activeSnap) {
+    const snapEl = elements.find((e) => e.id === activeSnap.elementId);
+    if (snapEl && !hiddenIds.has(snapEl.id)) {
+      const cardinals = getCardinalAnchorPoints(snapEl, mathSizeLookup);
+      ctx.save();
+      for (const pt of cardinals) {
+        const isHot = activeSnap.anchor === pt.anchor;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, (isHot ? 6 : 4) / camera.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = isHot ? "#38bdf8" : "rgba(56, 189, 248, 0.35)";
+        ctx.strokeStyle = "#e0f2fe";
+        ctx.lineWidth = 1.6 / camera.zoom;
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Highlight exact snapped point (including "auto" perimeter point)
+      ctx.beginPath();
+      ctx.arc(activeSnap.x, activeSnap.y, 7.5 / camera.zoom, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.3)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(activeSnap.x, activeSnap.y, 4.5 / camera.zoom, 0, Math.PI * 2);
+      ctx.fillStyle = "#38bdf8";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.8 / camera.zoom;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  const isScaleMode = tool === "scale";
+  const accentStroke = isScaleMode ? "#10b981" : "#818cf8";
+  const visibleSelected = elements.filter((e) => selectedIds.includes(e.id) && !hiddenIds.has(e.id));
+
+  // Selection outlines, resize/scale handles, rotation handle, and connector endpoint handles
+  if (visibleSelected.length > 0) {
+    for (const item of visibleSelected) {
+      const b = getElementBounds(item, mathSizeLookup);
+      const angle = item.type === "line" || item.type === "arrow" ? 0 : (item.angle || 0);
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+
+      // Selection dashed box (drawn in rotated frame)
+      if (item.type !== "math" || isScaleMode || visibleSelected.length === 1) {
         ctx.save();
-        ctx.strokeStyle = "#818cf8";
+        if (angle) {
+          ctx.translate(cx, cy);
+          ctx.rotate(angle);
+          ctx.translate(-cx, -cy);
+        }
+        ctx.strokeStyle = accentStroke;
         ctx.lineWidth = 1.5 / camera.zoom;
         ctx.setLineDash([5 / camera.zoom, 5 / camera.zoom]);
         ctx.strokeRect(b.x - 4, b.y - 4, b.width + 8, b.height + 8);
         ctx.restore();
+      }
 
-        // Corner resize handles for single selected resizable element
-        if (selectedIds.length === 1 && item.type !== "pencil" && item.type !== "text") {
-          const handles = getResizeHandlePositions(b);
-          const sz = 7 / camera.zoom;
+      if (visibleSelected.length === 1) {
+        // Connector start/end endpoint handles for line/arrow
+        if (item.type === "line" || item.type === "arrow") {
+          const r = 5.5 / camera.zoom;
+          const pts = [
+            { x: item.x, y: item.y, bound: Boolean(item.startBinding) },
+            { x: item.x + item.width, y: item.y + item.height, bound: Boolean(item.endBinding) },
+          ];
           ctx.save();
-          ctx.fillStyle = theme === "dark" ? "#0f172a" : "#ffffff";
-          ctx.strokeStyle = "#818cf8";
-          ctx.lineWidth = 1.8 / camera.zoom;
-          for (const h of Object.values(handles)) {
-            ctx.fillRect(h.x - sz / 2, h.y - sz / 2, sz, sz);
-            ctx.strokeRect(h.x - sz / 2, h.y - sz / 2, sz, sz);
+          for (const pt of pts) {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+            ctx.fillStyle = pt.bound ? "#38bdf8" : (theme === "dark" ? "#0f172a" : "#ffffff");
+            ctx.strokeStyle = pt.bound ? "#e0f2fe" : accentStroke;
+            ctx.lineWidth = 1.8 / camera.zoom;
+            ctx.fill();
+            ctx.stroke();
           }
           ctx.restore();
+        } else {
+          // Corner resize / scale handles
+          const canShowCorners =
+            isScaleMode ||
+            (item.type !== "pencil" && !(item.type === "frame" && item.collapsed));
+
+          if (canShowCorners) {
+            const handles = getResizeHandlePositions(b, angle);
+            const sz = (isScaleMode ? 8.5 : 7) / camera.zoom;
+            ctx.save();
+            ctx.fillStyle = isScaleMode ? "#10b981" : (theme === "dark" ? "#0f172a" : "#ffffff");
+            ctx.strokeStyle = isScaleMode ? "#ecfdf5" : accentStroke;
+            ctx.lineWidth = 1.8 / camera.zoom;
+            for (const h of Object.values(handles)) {
+              ctx.save();
+              ctx.translate(h.x, h.y);
+              if (angle) ctx.rotate(angle);
+              ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+              ctx.strokeRect(-sz / 2, -sz / 2, sz, sz);
+              ctx.restore();
+            }
+            ctx.restore();
+          }
         }
+
+        // Rotation handle above top-center (for every single selected element!)
+        const rot = getRotationHandlePosition(b, angle, camera.zoom);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(rot.stemX, rot.stemY);
+        ctx.lineTo(rot.x, rot.y);
+        ctx.strokeStyle = accentStroke;
+        ctx.lineWidth = 1.4 / camera.zoom;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(rot.x, rot.y, 5.5 / camera.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = theme === "dark" ? "#0f172a" : "#ffffff";
+        ctx.strokeStyle = accentStroke;
+        ctx.lineWidth = 1.8 / camera.zoom;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Multi-selection unified proportional Scale box when K (Scale mode) is active
+    if (isScaleMode && visibleSelected.length > 1) {
+      const groupBounds = getSelectionBounds(visibleSelected, mathSizeLookup);
+      if (groupBounds) {
+        ctx.save();
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 1.8 / camera.zoom;
+        ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
+        ctx.strokeRect(
+          groupBounds.x - 4,
+          groupBounds.y - 4,
+          groupBounds.width + 8,
+          groupBounds.height + 8
+        );
+        ctx.setLineDash([]);
+        const handles = getResizeHandlePositions(groupBounds, 0);
+        const sz = 9 / camera.zoom;
+        ctx.fillStyle = "#10b981";
+        ctx.strokeStyle = "#ecfdf5";
+        for (const h of Object.values(handles)) {
+          ctx.fillRect(h.x - sz / 2, h.y - sz / 2, sz, sz);
+          ctx.strokeRect(h.x - sz / 2, h.y - sz / 2, sz, sz);
+        }
+        ctx.restore();
       }
     }
 
     // Unified group bounding boxes
     const groupsInSelection = new Set<string>();
-    for (const el of elements) {
-      if (selectedIds.includes(el.id) && el.groupId) {
-        groupsInSelection.add(el.groupId);
-      }
+    for (const el of visibleSelected) {
+      if (el.groupId) groupsInSelection.add(el.groupId);
     }
     for (const grpId of groupsInSelection) {
-      const grpElements = elements.filter((el) => el.groupId === grpId);
+      const grpElements = elements.filter((el) => el.groupId === grpId && !hiddenIds.has(el.id));
       if (grpElements.length > 1) {
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const el of grpElements) {
-          const b = getElementBounds(el, mathSizeLookup);
-          minX = Math.min(minX, b.x);
-          minY = Math.min(minY, b.y);
-          maxX = Math.max(maxX, b.x + b.width);
-          maxY = Math.max(maxY, b.y + b.height);
+        const gb = getSelectionBounds(grpElements, mathSizeLookup);
+        if (gb) {
+          ctx.save();
+          ctx.strokeStyle = "#a855f7";
+          ctx.lineWidth = 1.8 / camera.zoom;
+          ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
+          ctx.strokeRect(gb.x - 8, gb.y - 8, gb.width + 16, gb.height + 16);
+          ctx.restore();
         }
-        ctx.save();
-        ctx.strokeStyle = "#a855f7";
-        ctx.lineWidth = 1.8 / camera.zoom;
-        ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
-        ctx.strokeRect(minX - 8, minY - 8, maxX - minX + 16, maxY - minY + 16);
-        ctx.restore();
       }
     }
+  }
+
+  // Live rotation angle pill
+  if (rotatingAngle) {
+    const label = formatAngleDegrees(rotatingAngle.angle);
+    ctx.save();
+    ctx.font = `600 ${11 / camera.zoom}px "Fira Code", monospace`;
+    const tw = ctx.measureText(label).width;
+    const padX = 7 / camera.zoom;
+    const pillH = 20 / camera.zoom;
+    const pillW = tw + padX * 2;
+    const px = rotatingAngle.x - pillW / 2;
+    const py = rotatingAngle.y - pillH - 12 / camera.zoom;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+    ctx.strokeStyle = "#818cf8";
+    ctx.lineWidth = 1.2 / camera.zoom;
+    ctx.beginPath();
+    ctx.roundRect(px, py, pillW, pillH, 6 / camera.zoom);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#e0e7ff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, rotatingAngle.x, py + pillH / 2);
+    ctx.restore();
   }
 
   // Marquee box

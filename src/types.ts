@@ -1,5 +1,6 @@
 export type ToolType =
   | "select"
+  | "scale"
   | "pan"
   | "rectangle"
   | "diamond"
@@ -10,6 +11,7 @@ export type ToolType =
   | "text"
   | "math"
   | "plot"
+  | "frame"
   | "eraser";
 
 export type FillStyle = "none" | "hachure" | "solid" | "cross-hatch";
@@ -17,13 +19,31 @@ export type MathCardTheme = "dark" | "glass" | "transparent";
 export type PlotStyle = "sketch" | "crisp";
 export type AppTheme = "dark" | "light";
 
+export type AnchorSide = "top" | "right" | "bottom" | "left" | "auto";
+
+export interface ConnectorBinding {
+  elementId: string;
+  anchor: AnchorSide;
+}
+
 export interface BaseElement {
   id: string;
-  type: "rectangle" | "diamond" | "ellipse" | "arrow" | "line" | "pencil" | "text" | "math" | "plot";
+  type:
+    | "rectangle"
+    | "diamond"
+    | "ellipse"
+    | "arrow"
+    | "line"
+    | "pencil"
+    | "text"
+    | "math"
+    | "plot"
+    | "frame";
   x: number;
   y: number;
   width: number;
   height: number;
+  angle?: number;
   strokeColor: string;
   fillColor?: string;
   fillStyle?: FillStyle;
@@ -31,11 +51,14 @@ export interface BaseElement {
   roughness?: number;
   seed?: number;
   groupId?: string;
+  frameId?: string;
   updatedAt?: number;
 }
 
 export interface ShapeElement extends BaseElement {
   type: "rectangle" | "diamond" | "ellipse" | "arrow" | "line";
+  startBinding?: ConnectorBinding;
+  endBinding?: ConnectorBinding;
 }
 
 export interface PencilElement extends BaseElement {
@@ -53,6 +76,7 @@ export interface MathElement extends BaseElement {
   type: "math";
   latex: string;
   fontSize: number;
+  scale?: number;
   theme: MathCardTheme;
 }
 
@@ -67,12 +91,22 @@ export interface PlotElement extends BaseElement {
   plotStyle: PlotStyle;
 }
 
+export interface FrameElement extends BaseElement {
+  type: "frame";
+  title: string;
+  summary?: string;
+  collapsed: boolean;
+  expandedHeight: number;
+  childIds: string[];
+}
+
 export type BoardElement =
   | ShapeElement
   | PencilElement
   | TextElement
   | MathElement
-  | PlotElement;
+  | PlotElement
+  | FrameElement;
 
 export interface Camera {
   x: number;
@@ -88,6 +122,7 @@ export interface Bounds {
 }
 
 export type ResizeHandle = "nw" | "ne" | "sw" | "se";
+export type EndpointHandle = "start" | "end";
 
 export interface PeerMeta {
   name: string;
