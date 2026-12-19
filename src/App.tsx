@@ -8,6 +8,7 @@ import { StreamsSidebar } from "./components/StreamsSidebar";
 import { Toast } from "./components/Toast";
 import { MathModal } from "./components/modals/MathModal";
 import { PlotModal } from "./components/modals/PlotModal";
+import { FrameModal } from "./components/modals/FrameModal";
 import { PresetsModal } from "./components/modals/PresetsModal";
 import { ShortcutsModal } from "./components/modals/ShortcutsModal";
 import { RecordingsModal } from "./components/modals/RecordingsModal";
@@ -15,9 +16,13 @@ import { recordingStore, refreshRecordings } from "./store/recordingStore";
 import {
   boardStore,
   bringToFront,
+  closeFrameModal,
+  closeMathModal,
+  closePlotModal,
   deleteSelected,
   duplicateSelected,
   groupSelected,
+  openFrameModal,
   openMathModal,
   openPlotModal,
   redo,
@@ -26,6 +31,7 @@ import {
   setTool,
   toggleLaserPointer,
   togglePresentationMode,
+  toggleScaleTool,
   undo,
   ungroupSelected,
 } from "./store/boardStore";
@@ -44,16 +50,36 @@ export function App() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       const active = document.activeElement as HTMLElement | null;
-      if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")) {
+      if (
+        active &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable)
+      ) {
         return;
       }
 
       if (e.key === "Escape") {
-        if (boardStore.mathModalOpen()) { boardStore.setPresetsModalOpen(false); return; }
+        if (boardStore.mathModalOpen()) { closeMathModal(); return; }
+        if (boardStore.plotModalOpen()) { closePlotModal(); return; }
+        if (boardStore.frameModalOpen()) { closeFrameModal(); return; }
         if (boardStore.shortcutsModalOpen()) { boardStore.setShortcutsModalOpen(false); return; }
         if (boardStore.presetsModalOpen()) { boardStore.setPresetsModalOpen(false); return; }
         if (recordingStore.recordingsModalOpen()) { recordingStore.setRecordingsModalOpen(false); return; }
+        if (boardStore.tool() === "scale") { setTool("select"); return; }
         if (boardStore.isPresentationMode()) togglePresentationMode();
+        return;
+      }
+
+      // Ignore other shortcuts while a modal is open
+      if (
+        boardStore.mathModalOpen() ||
+        boardStore.plotModalOpen() ||
+        boardStore.frameModalOpen() ||
+        boardStore.presetsModalOpen() ||
+        recordingStore.recordingsModalOpen()
+      ) {
         return;
       }
 
@@ -77,6 +103,9 @@ export function App() {
           const selPlot = boardStore.elements().find(
             (el) => boardStore.selectedIds().includes(el.id) && el.type === "plot"
           );
+          const selFrame = boardStore.elements().find(
+            (el) => boardStore.selectedIds().includes(el.id) && el.type === "frame"
+          );
           if (selMath) {
             e.preventDefault();
             openMathModal(selMath.id);
@@ -85,6 +114,11 @@ export function App() {
           if (selPlot) {
             e.preventDefault();
             openPlotModal(selPlot.id);
+            return;
+          }
+          if (selFrame) {
+            e.preventDefault();
+            openFrameModal(selFrame.id);
             return;
           }
         }
@@ -118,12 +152,16 @@ export function App() {
         return;
       }
 
+      // Do not intercept browser shortcuts (Cmd/Ctrl+R, Cmd/Ctrl+T, Cmd/Ctrl+F, etc.)
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
       if (e.key === "]") { e.preventDefault(); bringToFront(); return; }
       if (e.key === "[") { e.preventDefault(); sendToBack(); return; }
       if (e.key === "Delete" || e.key === "Backspace") { deleteSelected(); return; }
 
       const lower = e.key.toLowerCase();
       if (lower === "v") setTool("select");
+      else if (lower === "k") toggleScaleTool();
       else if (lower === "h") setTool("pan");
       else if (lower === "r") setTool("rectangle");
       else if (lower === "d") setTool("diamond");
@@ -135,7 +173,8 @@ export function App() {
       } else if (lower === "p") setTool("pencil");
       else if (lower === "t") setTool("text");
       else if (lower === "m") setTool("math");
-      else if (lower === "f") openPlotModal(null);
+      else if (lower === "f") setTool("frame");
+      else if (lower === "g") openPlotModal(null);
       else if (lower === "e") setTool("eraser");
     };
 
@@ -154,7 +193,7 @@ export function App() {
               workspaceApi = api;
             }}
           />
-          <StylePanel />
+          <StylePanel getMathSizeLookup={() => workspaceApi.getMathSizeLookup()} />
           <BottomControls getWorkspaceSize={() => workspaceApi.getSize()} />
           <PresentationBar />
         </main>
@@ -166,6 +205,7 @@ export function App() {
       {/* Modals & Toast */}
       <MathModal />
       <PlotModal getViewportCenterWorld={() => workspaceApi.getViewportCenterWorld()} />
+      <FrameModal />
       <PresetsModal getViewportCenterWorld={() => workspaceApi.getViewportCenterWorld()} />
       <ShortcutsModal />
       <RecordingsModal />

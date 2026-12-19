@@ -1,19 +1,23 @@
 import rough from "roughjs";
 import type { AppTheme, BoardElement } from "../types";
-import { getElementBounds } from "./geometry";
+import { getElementBounds, getRotatedBoundingBox, type MathSizeLookup } from "./geometry";
 import { convertLatexToUnicodeText } from "./latex";
 import { renderBoardElement } from "./canvasRenderer";
+import { getHiddenElementIds } from "./frames";
 
 export function exportBoardToPng(
   elements: BoardElement[],
   theme: AppTheme,
-  mathSizeLookup?: (id: string) => { width: number; height: number } | null
+  mathSizeLookup?: MathSizeLookup
 ): boolean {
-  if (elements.length === 0) return false;
+  const hiddenIds = getHiddenElementIds(elements);
+  const visible = elements.filter((el) => !hiddenIds.has(el.id));
+  if (visible.length === 0) return false;
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const el of elements) {
-    const b = getElementBounds(el, mathSizeLookup);
+  for (const el of visible) {
+    const raw = getElementBounds(el, mathSizeLookup);
+    const b = el.type === "line" || el.type === "arrow" ? raw : getRotatedBoundingBox(raw, el.angle || 0);
     minX = Math.min(minX, b.x);
     minY = Math.min(minY, b.y);
     maxX = Math.max(maxX, b.x + b.width);
@@ -53,10 +57,23 @@ export function exportBoardToPng(
   offCtx.translate(-minX, -minY);
   const offRc = rough.canvas(offCanvas);
 
-  for (const el of elements) {
+  // Render frames first, then other elements
+  const ordered = [
+    ...visible.filter((e) => e.type === "frame"),
+    ...visible.filter((e) => e.type !== "frame"),
+  ];
+
+  for (const el of ordered) {
     if (el.type === "math") {
       offCtx.save();
       const b = getElementBounds(el, mathSizeLookup);
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      if (el.angle) {
+        offCtx.translate(cx, cy);
+        offCtx.rotate(el.angle);
+        offCtx.translate(-cx, -cy);
+      }
       if (el.theme !== "transparent") {
         offCtx.fillStyle =
           el.theme === "glass"
@@ -69,14 +86,15 @@ export function exportBoardToPng(
         offCtx.fill();
         offCtx.stroke();
       }
+      const effectiveFontSize = (el.fontSize || 20) * (el.scale ?? 1);
       offCtx.fillStyle = el.strokeColor || "#818cf8";
-      offCtx.font = `${el.fontSize || 20}px "Fira Code", monospace`;
+      offCtx.font = `${effectiveFontSize}px "Fira Code", monospace`;
       offCtx.textBaseline = "middle";
-      offCtx.fillText(convertLatexToUnicodeText(el.latex), b.x + 14, b.y + b.height / 2);
+      offCtx.fillText(convertLatexToUnicodeText(el.latex), b.x + 14 * (el.scale ?? 1), b.y + b.height / 2);
       offCtx.restore();
       continue;
     }
-    renderBoardElement(offCtx, offRc, el, theme);
+    renderBoardElement(offCtx, offRc, el, theme, elements);
   }
 
   offCtx.restore();
@@ -92,7 +110,7 @@ export function exportBoardToPng(
 }
 
 export function exportBoardToJson(elements: BoardElement[]): void {
-  const payload = JSON.stringify({ version: 1, app: "eqcalidraw", elements }, null, 2);
+  const payload = JSON.stringify({ version: 2, app: "eqcalidraw", elements }, null, 2);
   const blob = new Blob([payload], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

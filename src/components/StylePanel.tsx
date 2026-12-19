@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import type { FillStyle } from "../types";
+import type { FillStyle, FrameElement } from "../types";
 import {
   PALETTE,
   applyFillStyle,
@@ -12,21 +12,57 @@ import {
   deleteSelected,
   duplicateSelected,
   groupSelected,
+  openFrameModal,
   openMathModal,
   openPlotModal,
   sendToBack,
+  setElements,
+  snapshotForUndo,
+  toggleFrameCollapsedById,
   ungroupSelected,
+  wrapSelectedInFrame,
 } from "../store/boardStore";
+import { recomputeBoundConnectors } from "../utils/anchors";
+import { formatAngleDegrees, type MathSizeLookup } from "../utils/geometry";
 
-export function StylePanel() {
+interface StylePanelProps {
+  getMathSizeLookup?: () => MathSizeLookup;
+}
+
+export function StylePanel(props: StylePanelProps) {
   const isDark = () => boardStore.theme() === "dark";
   const hasSelection = () => boardStore.selectedIds().length > 0;
   const selectedMath = () =>
     boardStore.elements().find((e) => boardStore.selectedIds().includes(e.id) && e.type === "math");
   const selectedPlot = () =>
     boardStore.elements().find((e) => boardStore.selectedIds().includes(e.id) && e.type === "plot");
+  const selectedFrame = () =>
+    boardStore
+      .elements()
+      .find((e): e is FrameElement => boardStore.selectedIds().includes(e.id) && e.type === "frame");
+  const hasNonFrameSelection = () =>
+    boardStore.elements().some((e) => boardStore.selectedIds().includes(e.id) && e.type !== "frame");
   const hasGroup = () =>
     boardStore.elements().some((e) => boardStore.selectedIds().includes(e.id) && Boolean(e.groupId));
+  const singleRotated = () => {
+    if (boardStore.selectedIds().length !== 1) return null;
+    const el = boardStore.elements().find((e) => e.id === boardStore.selectedIds()[0]);
+    if (el && el.angle && Math.abs(el.angle) > 0.005) return el;
+    return null;
+  };
+
+  const resetRotation = () => {
+    const el = singleRotated();
+    if (!el) return;
+    snapshotForUndo();
+    const lookup = props.getMathSizeLookup?.();
+    setElements((prev) =>
+      recomputeBoundConnectors(
+        prev.map((item) => (item.id === el.id ? { ...item, angle: 0, updatedAt: Date.now() } : item)),
+        lookup
+      )
+    );
+  };
 
   const fillStyles: { id: FillStyle; label: string }[] = [
     { id: "none", label: "None" },
@@ -168,6 +204,46 @@ export function StylePanel() {
                   class="px-2 py-1 text-[11px] rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600 hover:text-white transition-colors"
                 >
                   Edit Function Plot
+                </button>
+              )}
+            </Show>
+
+            <Show when={selectedFrame()}>
+              {(f) => (
+                <div class="grid grid-cols-2 gap-1">
+                  <button
+                    onClick={() => toggleFrameCollapsedById(f().id, props.getMathSizeLookup?.())}
+                    class="px-2 py-1 text-[11px] rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 hover:bg-amber-600 hover:text-white transition-colors"
+                  >
+                    {f().collapsed ? "Expand" : "Collapse"}
+                  </button>
+                  <button
+                    onClick={() => openFrameModal(f().id)}
+                    class="px-2 py-1 text-[11px] rounded-lg bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700 transition-colors"
+                  >
+                    Edit Title
+                  </button>
+                </div>
+              )}
+            </Show>
+
+            <Show when={hasNonFrameSelection()}>
+              <button
+                onClick={() => wrapSelectedInFrame(props.getMathSizeLookup?.())}
+                data-testid="wrap-in-frame-btn"
+                class="px-2 py-1 text-[11px] rounded-lg bg-amber-600/15 border border-amber-500/35 text-amber-300 hover:bg-amber-600 hover:text-white transition-colors"
+              >
+                Wrap in Proof Frame
+              </button>
+            </Show>
+
+            <Show when={singleRotated()}>
+              {(rotEl) => (
+                <button
+                  onClick={resetRotation}
+                  class="px-2 py-1 text-[11px] rounded-lg bg-gray-800/80 border border-gray-700 text-gray-300 hover:bg-gray-700 transition-colors"
+                >
+                  Reset Angle ({formatAngleDegrees(rotEl().angle || 0)})
                 </button>
               )}
             </Show>
