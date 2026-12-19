@@ -14,6 +14,8 @@ import {
   undo,
 } from "../store/boardStore";
 import { collabStore, shareRoomLink } from "../store/collabStore";
+import { recordingStore, toggleSessionRecording } from "../store/recordingStore";
+import { formatDuration } from "../utils/opfsStorage";
 import { exportBoardToJson, exportBoardToPng, parseBoardJson } from "../utils/export";
 
 interface HeaderProps {
@@ -25,7 +27,7 @@ export function Header(props: HeaderProps) {
   let fileInputRef: HTMLInputElement | undefined;
 
   const isDark = () => boardStore.theme() === "dark";
-  const peerCount = () => Object.keys(collabStore.peers()).length;
+  const peerCount = () => collabStore.peerIds().length;
 
   const toolBtnClass = (t: ToolType) =>
     `p-1.5 rounded-lg transition-colors ${
@@ -228,6 +230,55 @@ export function Header(props: HeaderProps) {
             }`}
           >
             <span>Presets</span>
+          </button>
+
+          {/* Session Recording (OPFS) */}
+          <button
+            onClick={() => toggleSessionRecording()}
+            disabled={recordingStore.isFinalizing()}
+            data-testid="record-btn"
+            title={recordingStore.isRecording() ? "Stop recording and save to OPFS" : "Record session to OPFS"}
+            class={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition-all disabled:opacity-50 ${
+              recordingStore.isRecording()
+                ? "bg-red-600 hover:bg-red-500 border-red-500 text-white shadow-md shadow-red-600/30"
+                : isDark()
+                  ? "bg-gray-800 hover:bg-red-950/60 border-gray-700 hover:border-red-500/50 text-gray-200 hover:text-red-300"
+                  : "bg-slate-100 hover:bg-red-50 border-slate-200 hover:border-red-300 text-slate-700 hover:text-red-600"
+            }`}
+          >
+            <span
+              class={`w-2 h-2 rounded-full ${
+                recordingStore.isRecording() ? "bg-white animate-pulse" : "bg-red-500"
+              }`}
+            />
+            <span class={recordingStore.isRecording() ? "font-mono" : "hidden sm:inline"}>
+              {recordingStore.isRecording()
+                ? `REC ${formatDuration(recordingStore.elapsedMs())}`
+                : recordingStore.isFinalizing()
+                  ? "Saving..."
+                  : "Record"}
+            </span>
+          </button>
+
+          {/* Saved OPFS Recordings */}
+          <button
+            onClick={() => recordingStore.setRecordingsModalOpen(true)}
+            data-testid="recordings-btn"
+            title="View saved OPFS recordings"
+            class={`px-2 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1 transition-colors ${
+              isDark()
+                ? "bg-gray-800 hover:bg-gray-700 border-gray-700 text-gray-200"
+                : "bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700"
+            }`}
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+            </svg>
+            <Show when={recordingStore.recordings().length > 0}>
+              <span class="px-1.5 py-0.2 rounded-full bg-red-500/25 text-red-300 text-[10px] font-mono">
+                {recordingStore.recordings().length}
+              </span>
+            </Show>
           </button>
 
           {/* Share Board via WebRTC */}

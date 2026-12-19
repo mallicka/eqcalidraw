@@ -110,3 +110,45 @@ export interface RemotePeer {
   stream: MediaStream | null;
   cursor: PeerCursor | null;
 }
+
+export type RecordingStopReason =
+  | "user-stopped"
+  | "host-left"
+  | "host-stopped"
+  | "page-unload"
+  | "error";
+
+export interface RecordingMetadata {
+  id: string;
+  filename: string;
+  roomId: string;
+  startedAt: number;
+  endedAt: number;
+  durationMs: number;
+  sizeBytes: number;
+  mimeType: string;
+  stoppedReason: RecordingStopReason;
+}
+
+export type SessionControlMessage =
+  | {
+      type: "host-announce";
+      hostPeerId: string;
+      createdAt: number;
+      isRecording: boolean;
+      recordingStarterPeerId: string | null;
+    }
+  | {
+      type: "host-ended";
+      hostPeerId: string;
+      reason: "host-left" | "host-stopped";
+    }
+  | {
+      type: "recording-started";
+      starterPeerId: string;
+    }
+  | {
+      type: "recording-stopped";
+      stoppedBy: string;
+      reason: "host-stopped" | "host-left";
+    };

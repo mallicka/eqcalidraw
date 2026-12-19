@@ -733,9 +733,8 @@ export function CanvasWorkspace(props: CanvasWorkspaceProps) {
   );
 
   const remoteCursors = createMemo(() =>
-    Object.values(collabStore.peers())
-      .map((p) => p.cursor)
-      .filter((c): c is NonNullable<typeof c> => Boolean(c) && Date.now() - c!.lastSeen < 15000)
+    Object.values(collabStore.remoteCursors())
+      .filter((c) => Date.now() - c.lastSeen < 15000)
   );
 
   return (
@@ -749,7 +748,7 @@ export function CanvasWorkspace(props: CanvasWorkspaceProps) {
       } ${cursorClass()}`}
     >
       {/* Rough.js Canvas */}
-      <canvas ref={canvasRef} class="absolute inset-0 w-full h-full block" />
+      <canvas ref={canvasRef} data-eq-board-canvas="true" class="absolute inset-0 w-full h-full block" />
 
       {/* Laser Pointer Overlay */}
       <canvas ref={laserCanvasRef} id="laserCanvas" class="absolute inset-0 w-full h-full block z-30" />

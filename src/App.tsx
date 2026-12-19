@@ -10,6 +10,8 @@ import { MathModal } from "./components/modals/MathModal";
 import { PlotModal } from "./components/modals/PlotModal";
 import { PresetsModal } from "./components/modals/PresetsModal";
 import { ShortcutsModal } from "./components/modals/ShortcutsModal";
+import { RecordingsModal } from "./components/modals/RecordingsModal";
+import { recordingStore, refreshRecordings } from "./store/recordingStore";
 import {
   boardStore,
   bringToFront,
@@ -38,6 +40,7 @@ export function App() {
 
   onMount(() => {
     initCollabFromUrl();
+    void refreshRecordings();
 
     const onKeyDown = (e: KeyboardEvent) => {
       const active = document.activeElement as HTMLElement | null;
@@ -49,6 +52,7 @@ export function App() {
         if (boardStore.mathModalOpen()) { boardStore.setPresetsModalOpen(false); return; }
         if (boardStore.shortcutsModalOpen()) { boardStore.setShortcutsModalOpen(false); return; }
         if (boardStore.presetsModalOpen()) { boardStore.setPresetsModalOpen(false); return; }
+        if (recordingStore.recordingsModalOpen()) { recordingStore.setRecordingsModalOpen(false); return; }
         if (boardStore.isPresentationMode()) togglePresentationMode();
         return;
       }
@@ -164,6 +168,7 @@ export function App() {
       <PlotModal getViewportCenterWorld={() => workspaceApi.getViewportCenterWorld()} />
       <PresetsModal getViewportCenterWorld={() => workspaceApi.getViewportCenterWorld()} />
       <ShortcutsModal />
+      <RecordingsModal />
       <Toast />
     </div>
   );
